@@ -35,7 +35,9 @@ import {
   signInWithUsername,
   signOutCloud,
 } from '@/services/cloudbase'
+import { buildConflictDetails } from '@/services/conflictInspect'
 import type { RemoteDoc, RemotePort } from '@/services/remote'
+import type { ConflictDetail } from '@/types/cloudConflict'
 import {
   isSeededText,
   keyLabel,
@@ -325,6 +327,7 @@ async function pushKey(
     console.warn(`[cloud] 「${keyLabel(key)}」本地内容不是列表，本轮不推（原文保留）`)
     return { kind: 'skipped' }
   }
+
   try {
     await port.push({ key, payload, updatedAt: now })
   } catch (error) {
@@ -345,6 +348,21 @@ let remote: RemotePort | null = null
  * 走的还是「首次同步 + 本机有数据」那条分支），教师看到的是同一道题。
  */
 const pendingConflicts = new Map<string, RemoteDoc>()
+
+/**
+ * 冲突裁决前的只读对比（v3.9.2）。
+ *
+ * 只把本机原文与手上的云端快照摊开给教师看；不写盘、不推、不采纳，也不改变任何判定。
+ * 云端快照只在本次会话内存在，页面刷新后这里会如实标成「不在手上」。
+ */
+export function describeConflicts(): ConflictDetail[] {
+  return buildConflictDetails(state.value.conflicts, {
+    readLocal: safeRead,
+    localUpdatedAt: lastWriteAt,
+    remoteDoc: (key) => pendingConflicts.get(key),
+  })
+}
+
 /** 正在进行中的那一轮（空闲时为 `null`）。`await` 它就等于等「这一轮真的跑完了」 */
 let running: Promise<void> | null = null
 /** 同步进行中又来了新请求：跑完这一轮再补一轮，避免「最后一次修改刚好被丢掉」 */

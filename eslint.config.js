@@ -20,6 +20,8 @@ export default defineConfigWithVueTs(
       'scripts/**',
       '.tmp-*',
       '.claude/**',
+      // WorkBuddy 会话本地数据与实验归档（已 gitignore，不进构建 / 测试 / 发布）
+      '.workbuddy/**',
       // macOS Widget 工程的构建产物（macos/Tools/verify.sh 生成）：同 dist 的理由
       'macos/.build/**',
     ],

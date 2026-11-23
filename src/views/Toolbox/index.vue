@@ -34,6 +34,8 @@ import {
 import { formatDateKey } from '@/utils/date'
 import SettingsCell from '@/views/My/components/SettingsCell.vue'
 import SettingsSection from '@/views/My/components/SettingsSection.vue'
+import ConflictCompare from '@/views/Toolbox/components/ConflictCompare.vue'
+import type { ConflictDetail } from '@/types/cloudConflict'
 
 /**
  * 数据与同步（v3.0.3-rc 收敛）。
@@ -104,6 +106,7 @@ const {
   state: cloud,
   busy: cloudBusy,
   conflictLabels: cloudConflictLabels,
+  getConflictDetails,
   statusView: cloudStatusView,
   lastSyncedText: cloudLastSyncedText,
   syncWithFeedback,
@@ -125,6 +128,13 @@ const cloudValue = computed(() => {
  * 点错没有回头路。同步流程自己不替教师做这个决定。
  */
 const conflictOpen = ref(false)
+/** 每次打开弹窗都重取一份只读快照：不写盘、不覆盖任何一边 */
+const conflictDetails = ref<ConflictDetail[]>([])
+
+function openConflictModal(): void {
+  conflictDetails.value = getConflictDetails()
+  conflictOpen.value = true
+}
 
 async function doResolveConflict(choice: ConflictChoice): Promise<void> {
   conflictOpen.value = false
@@ -622,14 +632,6 @@ onMounted(() => {
       />
     </SettingsSection>
 
-    <!-- 两种备份的分工：必须让教师明白「JSON 不含照片文件」 -->
-    <p class="backup-photo-note">
-      备份说明：<strong>导出数据（JSON）</strong>只包含文字记录与照片信息，不含照片文件；
-      需要连照片文件一起备份或换设备恢复时，请使用
-      <strong>导出完整备份（含照片）</strong>，它会生成一个 ZIP（内含 backup.json 与照片文件）。
-      两种文件都能从这里导入；旧版 JSON 备份照常可用。
-    </p>
-
     <!-- 云同步的处境说明：只讲事实，不放第二个入口 -->
     <AppCard v-if="cloud.status !== 'disabled'" title="云同步状态">
       <div class="cloud-block">
@@ -651,7 +653,7 @@ onMounted(() => {
             都原样保留着，只是这几项没在同步。
           </p>
           <div class="action-row">
-            <AppButton variant="secondary" @click="conflictOpen = true">去确认保留哪一份</AppButton>
+            <AppButton variant="secondary" @click="openConflictModal">去确认保留哪一份</AppButton>
           </div>
         </div>
 
@@ -661,20 +663,18 @@ onMounted(() => {
           <p class="footnote">不注册：账号在云开发控制台「身份认证 → 用户管理」新建。</p>
         </div>
         <div v-else class="action-row">
-          <AppButton
-            :loading="cloudBusy"
-            :disabled="cloudBusy || cloud.status === 'syncing'"
-            @click="onCloudRow"
-          >
-            <RefreshCw :size="16" :stroke-width="2" aria-hidden="true" />
+          <AppButton :disabled="cloudBusy || cloud.status === 'syncing'" @click="onCloudRow">
+            <RefreshCw
+              :size="16"
+              :stroke-width="2"
+              aria-hidden="true"
+              class="sync-icon"
+              :class="{ 'is-spinning': cloudBusy || cloud.status === 'syncing' }"
+            />
             立即同步
           </AppButton>
         </div>
 
-        <p class="footnote">
-          同步规则：新设备登录以云端为准；两边都有数据不会自动覆盖，会先请你确认保留哪一份；
-          之后同一项两边都改过，以写得晚的一方为准。
-        </p>
         <!-- 这里原有第二段常驻小字「本机数据保存在这台设备的浏览器里…建议定期导出备份。」，
              v3.0.5-rc 删除：它是全页最后一句话，长期占位、观感差；导出这件事的提示
              只留在上面「导出数据」那一行小字里 -->
@@ -828,24 +828,26 @@ onMounted(() => {
 
     <!-- 冲突处置（Phase 9C）。两个选项都会覆盖掉一边的数据，因此**不设默认动作**：
          弹窗只说明处境与后果，选哪一份由教师点。 -->
-    <AppModal v-model="conflictOpen" title="本机与云端都有数据" :width="560">
+    <AppModal v-model="conflictOpen" title="本机与云端都有数据" :width="720">
       <p>这些模块本机有数据、云端也有，同步没有动它们：</p>
       <ul class="remove-list">
         <li v-for="label in cloudConflictLabels" :key="label">{{ label }}</li>
       </ul>
+      <ConflictCompare :details="conflictDetails" />
       <p class="warn-text">
-        两边都可能是真的：本机这份可能是没联网时录的，云端那份可能是另一台设备上同步上去的。
-        请选择保留哪一份——另一份会被覆盖，且不可撤销。选之前可以先导出一份本机备份。
+        保留本机：本机这份会推上云端，云端那份被覆盖，其它设备下次同步会跟着换掉。
+        保留云端：云端那份覆盖本机，本机还没上传的修改会被丢弃。另一份都不会另行保存，且不可撤销。
       </p>
       <p class="note-text">
         不确定就先取消：不做选择不会丢数据，这些模块只是暂时不同步，随时可以回来再选。
+        选之前可以先导出一份本机备份。
       </p>
       <template #footer>
         <AppButton variant="ghost" @click="conflictOpen = false">取消</AppButton>
         <AppButton variant="secondary" :loading="cloudBusy" @click="doResolveConflict('remote')">
           保留云端数据（覆盖本机）
         </AppButton>
-        <AppButton :loading="cloudBusy" @click="doResolveConflict('local')">
+        <AppButton variant="secondary" :loading="cloudBusy" @click="doResolveConflict('local')">
           保留本机数据（上传云端）
         </AppButton>
       </template>
@@ -1054,10 +1056,14 @@ onMounted(() => {
   color: var(--color-warning-strong);
 }
 
-.backup-photo-note {
-  margin: calc(-1 * var(--space-2)) var(--space-1) 0;
-  font-size: var(--font-caption);
-  line-height: var(--leading-relaxed);
-  color: var(--color-text-tertiary);
+/* 立即同步：转的是按钮原有的双箭头，不再额外冒出一个圆圈（v3.9.2） */
+.sync-icon.is-spinning {
+  animation: sync-spin 0.9s linear infinite;
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Eye, EyeOff } from 'lucide-vue-next'
 
 interface Props {
   modelValue?: string | number
@@ -12,6 +13,8 @@ interface Props {
   size?: 'sm' | 'md'
   /** 显示清空按钮 */
   clearable?: boolean
+  /** 密码框的显示/隐藏切换；只改变输入框 type，不动 modelValue */
+  passwordToggle?: boolean
   maxlength?: number
 }
 
@@ -24,6 +27,7 @@ const props = withDefaults(defineProps<Props>(), {
   error: false,
   size: 'md',
   clearable: false,
+  passwordToggle: false,
   maxlength: undefined,
 })
 
@@ -36,11 +40,20 @@ const emit = defineEmits<{
 defineOptions({ inheritAttrs: false })
 
 const inputRef = ref<HTMLInputElement>()
+const revealed = ref(false)
 
 const value = computed({
   get: () => String(props.modelValue ?? ''),
   set: (v: string) => emit('update:modelValue', v),
 })
+
+/** 显隐只改呈现层；`type="password"` 仍由调用方声明，默认隐藏 */
+const resolvedType = computed(() => (props.passwordToggle && revealed.value ? 'text' : props.type))
+
+function toggleReveal(): void {
+  revealed.value = !revealed.value
+  inputRef.value?.focus()
+}
 
 function clear() {
   emit('update:modelValue', '')
@@ -51,14 +64,21 @@ function clear() {
 <template>
   <div
     class="app-input"
-    :class="[`is-${size}`, { 'is-disabled': disabled, 'is-error': error, 'has-clear': clearable }]"
+    :class="[
+      `is-${size}`,
+      {
+        'is-disabled': disabled,
+        'is-error': error,
+        'has-clear': clearable || passwordToggle,
+      },
+    ]"
   >
     <input
       ref="inputRef"
       v-model="value"
       v-bind="$attrs"
       class="input-inner"
-      :type="type"
+      :type="resolvedType"
       :placeholder="placeholder"
       :disabled="disabled"
       :readonly="readonly"
@@ -67,7 +87,18 @@ function clear() {
       @blur="emit('blur', $event)"
     />
     <button
-      v-if="clearable && value && !disabled && !readonly"
+      v-if="passwordToggle && !disabled && !readonly"
+      class="clear-button action-button"
+      type="button"
+      :aria-label="revealed ? '隐藏密码' : '显示密码'"
+      :aria-pressed="revealed"
+      @click="toggleReveal"
+    >
+      <EyeOff v-if="revealed" :size="16" :stroke-width="1.8" aria-hidden="true" />
+      <Eye v-else :size="16" :stroke-width="1.8" aria-hidden="true" />
+    </button>
+    <button
+      v-else-if="clearable && value && !disabled && !readonly"
       class="clear-button"
       type="button"
       aria-label="清空输入"
@@ -180,5 +211,16 @@ function clear() {
 .clear-button svg {
   width: 12px;
   height: 12px;
+}
+
+.action-button {
+  width: 24px;
+  height: 24px;
+  right: var(--space-1);
+}
+
+.action-button svg {
+  width: 16px;
+  height: 16px;
 }
 </style>

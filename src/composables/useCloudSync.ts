@@ -3,12 +3,14 @@ import { computed, ref } from 'vue'
 import { useToast } from '@/composables/useToast'
 import {
   cloudSyncState,
+  describeConflicts,
   resolveConflicts,
   signInAndSync,
   signOutAndStop,
   syncNow,
 } from '@/services/cloudSync'
 import type { ConflictChoice } from '@/services/cloudSync'
+import type { ConflictDetail } from '@/types/cloudConflict'
 import { keyLabel } from '@/services/storage'
 import { BACKUP_MODULES } from '@/utils/backup'
 import { formatClock, formatDateOnly } from '@/utils/date'
@@ -57,6 +59,17 @@ export function useCloudSync() {
 
   /** 等教师裁决的模块名（Phase 9C；空数组 = 没有这回事，界面整块不显示） */
   const conflictLabels = computed(() => state.value.conflicts.map(labelOfKey))
+
+  /**
+   * 打开冲突弹窗前取一份**只读**对比：本机 / 云端记录数、时间戳、照片概况与按 id 差异。
+   * 每次打开都重取，避免弹窗开着期间本机又写盘时展示旧快照。这个函数不写盘、不覆盖任何一边。
+   */
+  function getConflictDetails(): ConflictDetail[] {
+    return describeConflicts().map((detail) => ({
+      ...detail,
+      label: labelOfKey(detail.key),
+    }))
+  }
 
   const statusView = computed<{ text: string; tone: CloudTone }>(() => {
     // 等教师裁决的事优先说：`status` 讲的是「通不通」，这一位讲的是「只有你能决定」。
@@ -194,6 +207,7 @@ export function useCloudSync() {
     syncing,
     busy,
     conflictLabels,
+    getConflictDetails,
     statusView,
     lastSyncedText,
     lastSyncedClock,

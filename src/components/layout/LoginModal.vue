@@ -5,6 +5,7 @@ import { useCloudSync } from '@/composables/useCloudSync'
 import { useLoginModal } from '@/composables/useLoginModal'
 import { useToast } from '@/composables/useToast'
 import { AppButton, AppField, AppInput, AppModal } from '@/components/ui'
+import { loginErrorMessage } from '@/utils/loginError'
 
 /**
  * LoginModal — 全局登录弹窗（v3.0.2-rc；v3.0.3-rc 修登录方式）。
@@ -55,8 +56,8 @@ async function submit(): Promise<void> {
     account.value = ''
     password.value = ''
   } catch (err) {
-    // CloudBase 的报错原文摆出来（「用户不存在」「密码错误」比笼统提示有用）
-    error.value = err instanceof Error ? err.message : '登录没成功，请检查账号与密码'
+    // 底层仍按错误码判断；英文码只在 `loginErrorMessage` 里翻成中文，不摆到界面上
+    error.value = loginErrorMessage(err)
   } finally {
     busy.value = false
   }
@@ -73,33 +74,26 @@ async function submit(): Promise<void> {
     <!-- id 与 footer 的 `form="login-form"` 一一对应：缺了它按钮就不属于任何表单，
          点下去不会有任何反应（回车提交却正常）——v3.0.4-rc 回归过，见顶部注释 -->
     <form id="login-form" class="login-form" @submit.prevent="submit">
-      <p class="login-form__hint">登录后，本机数据与你的云端账号自动对齐；不登录也能照常使用。</p>
-
       <AppField label="账号" required>
-        <AppInput
-          v-model="account"
-          type="text"
-          autocomplete="username"
-          placeholder="控制台建的用户名（可写成邮箱）"
-          :disabled="busy"
-        />
+        <AppInput v-model="account" type="text" autocomplete="username" :disabled="busy" />
       </AppField>
       <AppField label="密码" required>
         <AppInput
           v-model="password"
           type="password"
           autocomplete="current-password"
+          password-toggle
           :disabled="busy"
         />
       </AppField>
 
       <p v-if="error" class="login-form__error" role="alert">{{ error }}</p>
-      <p v-if="signedIn" class="login-form__error">已经登录了，不需要再登录。</p>
+      <p v-if="signedIn" class="login-form__error">登录成功</p>
     </form>
 
     <template #footer>
       <AppButton variant="ghost" :disabled="busy" @click="close">取消</AppButton>
-      <AppButton type="submit" form="login-form" :loading="busy">登录并同步</AppButton>
+      <AppButton type="submit" form="login-form" :loading="busy">登录</AppButton>
     </template>
   </AppModal>
 </template>
@@ -109,12 +103,6 @@ async function submit(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
-}
-
-.login-form__hint {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-tertiary);
 }
 
 .login-form__error {
