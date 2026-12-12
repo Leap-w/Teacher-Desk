@@ -112,6 +112,15 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Photos/index.vue'),
         meta: { title: '照片墙' },
       },
+      {
+        // v3.9.3：名单快选（点名 / 分组 / 发通知前挑人）。同样**追加在最后**：
+        // 二级导航顺序由本表决定，插在中间会把教师已经习惯的七个模块整体挪位（§9.10）。
+        // 页面只读学生档案的临时选择，不落盘、不同步——`/class/roster` 同样是可直接访问的静态路径。
+        path: 'roster',
+        name: 'roster',
+        component: () => import('@/views/Roster/index.vue'),
+        meta: { title: '名单快选' },
+      },
     ],
   },
   {

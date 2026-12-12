@@ -7,7 +7,7 @@ const emit = defineEmits<{ change: [id: TabId] }>()
 
 const items: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'home', label: '首页', icon: 'home' },
-  { id: 'schedule', label: '课程表', icon: 'calendar' },
+  { id: 'roster', label: '名单快选', icon: 'check' },
   { id: 'students', label: '学生档案', icon: 'users' },
   { id: 'seats', label: '座位图', icon: 'grid' },
   { id: 'photos', label: '照片墙', icon: 'image' },
@@ -42,7 +42,7 @@ const items: Array<{ id: TabId; label: string; icon: string }> = [
   grid-template-columns: repeat(5, 1fr);
   height: calc(var(--nav-height) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--dock-bg);
   backdrop-filter: saturate(180%) blur(16px);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   border-top: 1px solid var(--border);

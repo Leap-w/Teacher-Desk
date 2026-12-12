@@ -6,7 +6,7 @@ import type { TabId } from '../components/nav'
 const emit = defineEmits<{ navigate: [id: TabId] }>()
 
 const entries: Array<{ id: TabId; icon: string; title: string; desc: string }> = [
-  { id: 'schedule', icon: 'calendar', title: '课程表', desc: '本周课程安排' },
+  { id: 'roster', icon: 'check', title: '名单快选', desc: '挑人、复制、导出' },
   { id: 'students', icon: 'users', title: '学生档案', desc: '认识班里同学' },
   { id: 'seats', icon: 'grid', title: '座位图', desc: '查看当前座位' },
   { id: 'photos', icon: 'image', title: '照片墙', desc: '班级影像记录' },

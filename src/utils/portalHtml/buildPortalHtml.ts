@@ -6,6 +6,8 @@
  * - <style> 注入 PORTAL_CSS；
  * - window.__PORTAL_SNAPSHOT__ = <数据>，Portal 的 data/index.ts 读取它并以只读模式渲染；
  * - <script> 注入 PORTAL_JS（自包含 bundle，挂载 Vue 应用到 #app）。
+ *
+ * v3.9.3：补 `color-scheme` 与深浅两套 `theme-color`（导出页跟随系统深色模式）。
  */
 import type { PortalSnapshotData } from './portalSnapshot'
 
@@ -31,7 +33,9 @@ export function buildPortalHtml(input: BuildPortalHtmlInput): string {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F8FAFB" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F8FAFB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="TeacherDesk 班级门户 · 本地导出快照" />
     <link
       rel="icon"

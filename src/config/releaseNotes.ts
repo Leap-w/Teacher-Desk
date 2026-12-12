@@ -25,6 +25,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.9.3',
+    date: '2026-12-12',
+    highlights: [
+      '班级管理里新增「名单快选」：按姓名、寝室或性别挑人，已选名单能一个个移除，一键复制、导出 TXT 或 Excel（名单 / 分男女两张表）。挑完就结束，不会记进档案，刷新后自动清空。',
+      '导出的班级网页把课程表换成了名单快选：手机上也能挑人导出，学生档案里新增家庭地址，并跟随系统深色模式。',
+      '同名学生在名单里显示身份证后四位；没填尾号的会标「同名」，靠寝室区分，不会拿别的信息顶替。',
+    ],
+  },
+  {
     version: '3.9.2',
     date: '2026-11-24',
     highlights: [

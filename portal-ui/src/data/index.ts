@@ -6,13 +6,13 @@
  * 因此这里只保留静态快照一条路径：不发网络请求、没有登录态、没有演示数据。
  *
  * 页面组件只认 `portalData`（与合并前完全相同的接口），不关心数据从哪来。
+ * v3.9.3：课程表页删除，`periods` / `week` 随之从快照契约里去掉——
+ * 只属于课程表的数据不进 HTML，导出文件也更小。
  */
 import type {
   ClassInfo,
   Classroom,
-  DayCourses,
   ModuleUpdatedAt,
-  Period,
   Photo,
   PortalDataSource,
   Seat,
@@ -24,8 +24,6 @@ export interface PortalSnapshot {
   classInfo: ClassInfo
   updatedAt: ModuleUpdatedAt
   students: Student[]
-  periods: Period[]
-  week: DayCourses[]
   classroom: Classroom
   seats: Seat[]
   photos: Photo[]
@@ -42,10 +40,8 @@ const emptySnapshot: PortalSnapshot = {
     lastUpdated: '',
     studentCount: 0,
   },
-  updatedAt: { schedule: '', students: '', seats: '', photos: '' },
+  updatedAt: { students: '', seats: '', photos: '' },
   students: [],
-  periods: [],
-  week: [],
   classroom: { name: '高一9班', rows: 7, cols: 9, blocks: [3, 3, 3], podiumLabel: '讲台' },
   seats: [],
   photos: [],
@@ -65,12 +61,6 @@ export const portalData: PortalDataSource = {
   get students() {
     return data.students
   },
-  get periods() {
-    return data.periods
-  },
-  get week() {
-    return data.week
-  },
   get classroom() {
     return data.classroom
   },
@@ -88,4 +78,4 @@ export const portalData: PortalDataSource = {
   },
 }
 
-export type { ClassInfo, Classroom, DayCourses, Period, Photo, Seat, Student } from './types'
+export type { ClassInfo, Classroom, ModuleUpdatedAt, Photo, Seat, Student } from './types'

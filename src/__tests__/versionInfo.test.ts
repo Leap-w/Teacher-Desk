@@ -3,7 +3,7 @@
  *
  * 这不是「真的检查更新」：不调 GitHub API、不请求远程版本、不接 Releases。
  * 测试要钉住三件事：
- *  ① 版本号来自 package.json，弹窗显示当前版本（v3.9.2 为 `V3.9.2`）；
+ *  ① 版本号来自 package.json，弹窗显示当前版本（v3.9.3 为 `V3.9.3`）；
  *  ② 更新日志集中在 `config/releaseNotes.ts`，当前版本有 2～4 条、与版本号对齐；
  *  ③ 品牌卡片用「检查更新」替换了 GitHub 链接，弹窗复用 AppModal 且没有网络请求。
  */
@@ -22,9 +22,9 @@ import {
 const read = (path: string) => readFileSync(path, 'utf8')
 
 describe('版本信息：当前版本与本地更新日志', () => {
-  it('当前版本来自 package.json，弹窗显示口径为 V3.9.2', () => {
-    expect(appConfig.version).toBe('3.9.2')
-    expect(currentVersionLabel).toBe('V3.9.2')
+  it('当前版本来自 package.json，弹窗显示口径为 V3.9.3', () => {
+    expect(appConfig.version).toBe('3.9.3')
+    expect(currentVersionLabel).toBe('V3.9.3')
   })
 
   it('当前版本在更新日志里有记录，且条目数在 2～4 条之间', () => {
@@ -35,13 +35,13 @@ describe('版本信息：当前版本与本地更新日志', () => {
     expect(currentReleaseHighlights()).toEqual(note!.highlights)
   })
 
-  it('v3.9.2 的更新内容与实际交付一致（不夸大能力）', () => {
-    expect(currentReleaseDate()).toBe('2026-11-24')
+  it('v3.9.3 的更新内容与实际交付一致（不夸大能力）', () => {
+    expect(currentReleaseDate()).toBe('2026-12-12')
     const highlights = currentReleaseHighlights()
     expect(highlights).toEqual([
-      '登录弹窗更清爽：删掉多余说明，密码可以一键显示或隐藏，账号密码不对时直接给中文提示，不再冒出英文错误码。',
-      '「数据与同步」页去掉重复的备份与同步规则说明；点立即同步时，原来的双箭头图标会转动，不再多出一个圆圈。',
-      '本机与云端数据不一致时，确认前就能看到两边的记录数量、修改时间、照片信息概况和逐条差异；不做选择不会覆盖任何一边。',
+      '班级管理里新增「名单快选」：按姓名、寝室或性别挑人，已选名单能一个个移除，一键复制、导出 TXT 或 Excel（名单 / 分男女两张表）。挑完就结束，不会记进档案，刷新后自动清空。',
+      '导出的班级网页把课程表换成了名单快选：手机上也能挑人导出，学生档案里新增家庭地址，并跟随系统深色模式。',
+      '同名学生在名单里显示身份证后四位；没填尾号的会标「同名」，靠寝室区分，不会拿别的信息顶替。',
     ])
     // 本次没有交付 Sync v2/v3：更新说明不许把实验能力写成已发布
     const all = highlights.join('')

@@ -39,7 +39,7 @@ describe('hosting routes（SPA 深链占位）', () => {
     expect(hostingRoutes.parseStaticPaths(source)).toEqual(flatten(appRoutes))
   })
 
-  it('解析覆盖全部 31 条静态路径（快照锚定，防解析意外放宽/收窄）', () => {
+  it('解析覆盖全部 32 条静态路径（快照锚定，防解析意外放宽/收窄）', () => {
     const source = readFileSync(path.resolve(process.cwd(), 'src/router/routes.ts'), 'utf8')
     expect(hostingRoutes.parseStaticPaths(source)).toEqual([
       '/class',
@@ -49,6 +49,8 @@ describe('hosting routes（SPA 深链占位）', () => {
       '/class/leave',
       // v3.8.1（Phase 1）：照片墙独立页面（班级管理下追加的子路由）
       '/class/photos',
+      // v3.9.3：名单快选页（班级管理下追加的子路由）
+      '/class/roster',
       '/class/seats',
       // v3.8.0（Phase 2）：违纪管理页（班级管理下追加的子路由）
       '/class/violations',

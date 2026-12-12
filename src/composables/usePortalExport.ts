@@ -16,7 +16,6 @@
  * 页面不直接认识 utils/portalHtml 的细节，也不直接读照片字节。
  */
 import { useStudentStore } from '@/stores/student'
-import { useTimetableStore } from '@/stores/timetable'
 import { useSeatStore } from '@/stores/seat'
 import { useStudentPhotoStore } from '@/stores/studentPhoto'
 import { getMediaStore } from '@/services/mediaStore'
@@ -24,7 +23,7 @@ import { getPhotoCloud } from '@/services/photoCloud'
 import { getPhotoThumbnailGenerator } from '@/services/imagePipeline'
 import { EXPORT_PHOTO_MAX_EDGE, EXPORT_PHOTO_QUALITY, PHOTO_PROCESSING } from '@/config/photo'
 import { PORTAL_JS, PORTAL_CSS } from '@/utils/portalHtml/portalAssets'
-import { buildPortalSnapshot, inferClassName } from '@/utils/portalHtml/portalSnapshot'
+import { buildPortalSnapshot } from '@/utils/portalHtml/portalSnapshot'
 import {
   collectPortalPhotos,
   type PortalPhotoCandidate,
@@ -105,14 +104,11 @@ export interface PortalExportOptions {
 export function usePortalExport() {
   async function exportPortalHtml(options: PortalExportOptions = {}): Promise<PortalExportResult> {
     const studentStore = useStudentStore()
-    const timetableStore = useTimetableStore()
     const seatStore = useSeatStore()
     const photoStore = useStudentPhotoStore()
 
     const students = studentStore.activeStudents
-    const lessons = timetableStore.lessons
     const seats = seatStore.currentSeats
-    const className = inferClassName(lessons)
     const signal = options.signal
 
     if (signal?.aborted) throw new DOMException('导出已取消', 'AbortError')
@@ -153,10 +149,8 @@ export function usePortalExport() {
     const now = new Date()
     const data = buildPortalSnapshot({
       students,
-      lessons,
       seats,
       photos: collected.photos,
-      className,
       generatedAt: now,
     })
 

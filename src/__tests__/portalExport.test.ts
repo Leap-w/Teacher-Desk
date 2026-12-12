@@ -6,27 +6,11 @@ import { describe, expect, it } from 'vitest'
 import {
   buildPortalSnapshot,
   formatLocalDateTime,
-  inferClassName,
   type BuildSnapshotInput,
 } from '@/utils/portalHtml/portalSnapshot'
 import { buildPortalHtml, serializeSnapshot } from '@/utils/portalHtml/buildPortalHtml'
-import type { Lesson } from '@/types/timetable'
 import type { Student } from '@/types'
 import type { Seat } from '@/types/seat'
-
-function lesson(overrides: Partial<Lesson>): Lesson {
-  return {
-    id: 'l1',
-    weekday: 1,
-    periodId: 'morning',
-    subject: '语文',
-    classId: '',
-    className: '高一9班',
-    teacher: '陈老师',
-    type: 'normal',
-    ...overrides,
-  }
-}
 
 function student(overrides: Partial<Student>): Student {
   return {
@@ -47,18 +31,6 @@ const fixedNow = new Date(2026, 10, 20, 9, 5)
 function baseInput(overrides: Partial<BuildSnapshotInput> = {}): BuildSnapshotInput {
   return {
     students: [student({ id: 's1', name: '张三' }), student({ id: 's2', name: '李四' })],
-    lessons: [
-      lesson({ weekday: 1, periodId: 'morning', subject: '语文' }),
-      lesson({ id: 'l2', weekday: 1, periodId: 'p2', subject: '数学', type: 'substitute' }),
-      lesson({ id: 'l3', weekday: 3, periodId: 'p5', subject: '英语' }),
-      lesson({
-        id: 'l4',
-        weekday: 1,
-        periodId: 'morning',
-        subject: '别班课',
-        className: '高一7班',
-      }),
-    ],
     seats: [seat(1, 1, 's1'), seat(1, 2, 's2'), seat(1, 9)],
     photos: [
       {
@@ -69,32 +41,12 @@ function baseInput(overrides: Partial<BuildSnapshotInput> = {}): BuildSnapshotIn
         dataUrl: 'data:image/jpeg;base64,AAAA',
       },
     ],
-    className: '高一9班',
     generatedAt: fixedNow,
     ...overrides,
   }
 }
 
 describe('单文件 HTML 导出 · 数据映射', () => {
-  it('课表只保留目标班级，并按时段序号排列；代课有变更标记', () => {
-    const snap = buildPortalSnapshot(baseInput())
-    const monday = snap.week.find((day) => day.weekday === 1)!
-    expect(monday.items.map((item) => item.subject)).toEqual(['语文', '数学'])
-    expect(monday.items[1]?.changeLabel).toBe('代课')
-    expect(snap.week.find((day) => day.weekday === 2)!.items).toHaveLength(0)
-    // 别班课程没有混入
-    expect(snap.week.flatMap((day) => day.items).some((item) => item.subject === '别班课')).toBe(
-      false,
-    )
-  })
-
-  it('时段来自 COURSE_PERIODS：10 段，早自习=1，晚自习3=10', () => {
-    const snap = buildPortalSnapshot(baseInput())
-    expect(snap.periods).toHaveLength(10)
-    expect(snap.periods[0]).toMatchObject({ id: 1, name: '早自习及第一节' })
-    expect(snap.periods[9]?.id).toBe(10)
-  })
-
   it('座位只给活跃学生，固定空位与非活跃学生置空', () => {
     const snap = buildPortalSnapshot(
       baseInput({
@@ -192,12 +144,6 @@ describe('单文件 HTML 导出 · 数据映射', () => {
     expect(JSON.stringify(snap)).not.toContain('家长沟通')
   })
 
-  it('班级推断：显式优先；否则取出现最多的 className', () => {
-    const lessons = baseInput().lessons
-    expect(inferClassName(lessons, '9班')).toBe('9班')
-    expect(inferClassName(lessons)).toBe('高一9班') // 3:1
-  })
-
   it('更新时间用本地日历日，不用 UTC', () => {
     expect(formatLocalDateTime(fixedNow)).toBe('2026-11-20 09:05')
   })
@@ -245,7 +191,7 @@ describe('门户 UI 已并入 TeacherDesk（不再依赖独立 Portal 项目）'
     expect(code).not.toContain('Codex')
   })
 
-  it('内置 UI 源码五个页面与底座齐全，且不含登录/鉴权/网络数据路径', () => {
+  it('内置 UI 源码五个页面与底座齐全（v3.9.3：课程表页已删除，位置由名单快选替代）', () => {
     for (const file of [
       'App.vue',
       'main.ts',
@@ -255,8 +201,11 @@ describe('门户 UI 已并入 TeacherDesk（不再依赖独立 Portal 项目）'
       'components/SeatViewToggle.vue',
       'components/StudentSheet.vue',
       'views/HomeView.vue',
-      'views/ScheduleView.vue',
+      'views/RosterView.vue',
       'views/StudentsView.vue',
+      'components/StudentSheet.vue',
+      'utils/rosterCore.ts',
+      'utils/xlsx.ts',
       'views/SeatsView.vue',
       'views/PhotosView.vue',
       'styles/tokens.css',

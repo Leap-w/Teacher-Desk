@@ -46,6 +46,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <dt>班级职务</dt>
             <dd>{{ student.duty || '—' }}</dd>
           </div>
+          <!-- v3.9.3：家庭地址进导出档案（数据来自 TeacherDesk「家庭信息 → 家庭地址」）。
+               空值按需求写「暂未填写」，不拿别的字段顶替。 -->
+          <div class="is-wide">
+            <dt>家庭地址</dt>
+            <dd>{{ student.familyAddress || '暂未填写' }}</dd>
+          </div>
         </dl>
 
         <div v-if="student.bio" class="bio">
@@ -146,6 +152,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   border-radius: var(--radius-sm);
   padding: var(--space-3);
   min-width: 0;
+}
+
+.facts .is-wide {
+  grid-column: 1 / -1;
 }
 
 .facts dt {

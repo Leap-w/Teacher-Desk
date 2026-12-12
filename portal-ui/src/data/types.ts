@@ -12,32 +12,22 @@ export interface Student {
   name: string
   gender?: '男' | '女'
   dorm?: string
+  /** 班级职务（TeacherDesk `Student.cadreRole`） */
   duty?: string
+  /**
+   * 身份证后四位（v3.9.3 起进快照）。
+   *
+   * **唯一用途是重名消歧**：名单快选里同名学生在姓名旁显示它，不重名时一律不显示。
+   * 完整身份证号从不进快照，这个字段在投影时就被截到 4 位。
+   */
+  idCardSuffix?: string
+  /**
+   * 家庭地址（v3.9.3 起进快照，学生档案详情展示用）。
+   * 不出现在名单快选的卡片上，也不进名单导出结果。
+   */
+  familyAddress?: string
   bio?: string
   color?: string
-}
-
-export interface Period {
-  id: number
-  name: string
-  start: string
-  end: string
-}
-
-export interface CourseItem {
-  periodId: number
-  subject: string
-  teacher?: string
-  /** '代课' | '调课' — 由 TeacherDesk `Lesson.type` 派生，普通课没有这个字段。 */
-  changeLabel?: string
-}
-
-export interface DayCourses {
-  /** 1 = Monday … 7 = Sunday */
-  weekday: number
-  label: string
-  short: string
-  items: CourseItem[]
 }
 
 export interface Classroom {
@@ -67,9 +57,11 @@ export interface Photo {
   available?: boolean
 }
 
-/** 四个模块各自的更新时间（已格式化；空串 = 该模块没有可信时间）。 */
+/**
+ * 三个模块各自的更新时间（已格式化；空串 = 该模块没有可信时间）。
+ * v3.9.3 删掉 `schedule`：课程表整页已从导出 HTML 移除，只属于它的时间戳一并删除。
+ */
 export interface ModuleUpdatedAt {
-  schedule: string
   students: string
   seats: string
   photos: string
@@ -84,8 +76,6 @@ export interface PortalDataSource {
   readonly classInfo: ClassInfo
   readonly updatedAt: ModuleUpdatedAt
   readonly students: readonly Student[]
-  readonly periods: readonly Period[]
-  readonly week: readonly DayCourses[]
   readonly classroom: Classroom
   readonly seats: readonly Seat[]
   readonly photos: readonly Photo[]

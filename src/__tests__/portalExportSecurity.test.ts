@@ -7,7 +7,11 @@
  * ② 不含 `cloud://` 之类的存储标识、fileId、storagePath；
  * ③ 不依赖任何外部 CSS / JS / 字体 / 图片（断网 `file://` 必须能看）；
  * ④ 照片只以最终内联的 data URL 存在；
- * ⑤ 班主任内部备注（remark）与家庭信息不随快照外泄。
+ * ⑤ 班主任内部备注（remark）、电话与学号不随快照外泄。
+ *
+ * v3.9.3 起口径变更（需求明确要求）：**家庭地址与身份证后四位要进导入出的 HTML**——
+ * 前者供学生档案详情查看，后者只用于名单快选的重名消歧。因此这两项从
+ * 「不得出现」改判为「必须出现，且只以规定形态出现」；备注与电话仍然严禁外泄。
  */
 import { describe, expect, it } from 'vitest'
 
@@ -16,7 +20,6 @@ import { buildPortalHtml } from '@/utils/portalHtml/buildPortalHtml'
 import { PORTAL_CSS, PORTAL_JS } from '@/utils/portalHtml/portalAssets'
 import type { Student } from '@/types'
 import type { Seat } from '@/types/seat'
-import type { Lesson } from '@/types/timetable'
 
 function student(overrides: Partial<Student> = {}): Student {
   return {
@@ -24,20 +27,6 @@ function student(overrides: Partial<Student> = {}): Student {
     name: '张三',
     studentNo: '1',
     gender: 'male',
-    ...overrides,
-  }
-}
-
-function lesson(overrides: Partial<Lesson> = {}): Lesson {
-  return {
-    id: 'l1',
-    weekday: 1,
-    periodId: 'morning',
-    subject: '语文',
-    classId: '',
-    className: '高一9班',
-    teacher: '陈老师',
-    type: 'normal',
     ...overrides,
   }
 }
@@ -70,7 +59,6 @@ function buildRealHtml(): string {
       }),
       student({ id: 's2', name: '李四', gender: 'female' }),
     ],
-    lessons: [lesson({})],
     seats: [seat(1, 1, 's1'), seat(1, 2, 's2')],
     photos: [
       {
@@ -88,7 +76,6 @@ function buildRealHtml(): string {
         dataUrl: DATA_URL_B,
       },
     ],
-    className: '高一9班',
     generatedAt: new Date(2026, 10, 20, 9, 5),
   })
   return buildPortalHtml({ data, js: PORTAL_JS, css: PORTAL_CSS })
@@ -166,10 +153,29 @@ describe('单文件导出 · 安全回归（真实产物）', () => {
     expect(html).toContain(Buffer.from('PHOTO-B-BYTES').toString('base64'))
   })
 
-  it('班主任内部备注与家庭信息不进入导出 HTML', () => {
+  it('班主任内部备注 / 电话 / 学号不进入导出 HTML', () => {
     const html = buildRealHtml()
-    for (const secret of [SECRET_REMARK, SECRET_PHONE, SECRET_ADDRESS, SECRET_ID_SUFFIX]) {
+    for (const secret of [SECRET_REMARK, SECRET_PHONE, '20230101']) {
       expect(html, '导出 HTML 不应包含内部信息').not.toContain(secret)
     }
+  })
+
+  it('v3.9.3：家庭地址与身份证后四位按需求进快照（地址供档案，尾号只供重名消歧）', () => {
+    const html = buildRealHtml()
+    // 家庭地址：学生档案详情要能看到
+    expect(html).toContain(SECRET_ADDRESS)
+    // 身份证后四位：名单快选用它区分同名，完整号码从不出现
+    expect(html).toContain(`"idCardSuffix":"${SECRET_ID_SUFFIX}"`)
+    expect(html).not.toMatch(/\d{15,18}/)
+  })
+
+  it('v3.9.3：导出的 HTML 里没有课程表，也没有 localStorage 持久化', () => {
+    const html = buildRealHtml()
+    for (const banned of ['课程表', 'ScheduleView', 'peroid', 'periodId']) {
+      expect(html, `导出 HTML 不应再含课程表痕迹 ${banned}`).not.toContain(banned)
+    }
+    // 名单快选的选择状态只在内存里：产物里连这四个字母都不该出现（上面已断言一次，这里点明原因）
+    expect(html).not.toContain('localStorage')
+    expect(html).toContain('名单快选')
   })
 })

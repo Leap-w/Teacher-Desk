@@ -5,12 +5,6 @@ const props = withDefaults(defineProps<{ name: string; size?: number }>(), { siz
 
 const paths: Record<string, string[]> = {
   home: ['M3 10.6 12 3l9 7.6', 'M5.5 9.4V21h13V9.4', 'M9.5 21v-6.2h5V21'],
-  calendar: [
-    'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
-    'M8 3v4',
-    'M16 3v4',
-    'M3 10h18',
-  ],
   users: [
     'M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11Z',
     'M3 20c0-3.1 2.7-5.6 6-5.6s6 2.5 6 5.6',
@@ -23,6 +17,7 @@ const paths: Record<string, string[]> = {
     'M8.6 9a1.6 1.6 0 1 0 0-3.2A1.6 1.6 0 0 0 8.6 9Z',
     'M21 15.5 15.5 10 5 20',
   ],
+  check: ['M4.5 12.5 9 17 19.5 6.5'],
   search: ['M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z', 'M20.5 20.5 16 16'],
   close: ['M6 6l12 12', 'M18 6 6 18'],
   chevron: ['M9 5l7 7-7 7'],

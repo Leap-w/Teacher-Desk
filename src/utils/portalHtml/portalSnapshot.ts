@@ -1,17 +1,20 @@
 /**
- * 单文件 HTML 导出的数据映射（v3.9.0）——纯函数，不读 store / 不碰 DOM，可在 node 里测试。
+ * 单文件 HTML 导出的数据映射（v3.9.0，v3.9.3 删课程表）——纯函数，不读 store / 不碰 DOM，可在 node 里测试。
  *
- * 职责：把 TeacherDesk 的领域数据投影成 Class Portal 的数据契约（PortalApiData），
- * 映射口径与 Portal 云函数 `projections.ts` / 前端 `apiSource.ts` 保持一致：
- * - 课表只保留目标班级、时段 id 从 CoursePeriodId 映射到 1..10；
+ * 职责：把 TeacherDesk 的领域数据投影成 Class Portal 的数据契约（PortalSnapshotData），
+ * 映射口径与 Portal 前端 `data/index.ts` 保持一致：
  * - 座位固定空位 / 非活跃学生的 studentId 置空；
  * - 照片取全部有效照片（v3.9.1：不再只认「当前证件照」），字节已由调用方缩放并转成 data URL 内联；
- * - 学生只映射公开信息（姓名 / 性别 / 宿舍 / 班级职务）；**内部备注 `remark` 不进入快照**。
+ * - 学生只映射名单快选与档案要用的字段：姓名 / 性别 / 宿舍 / 班级职务 /
+ *   身份证后四位（**仅重名消歧用**）/ 家庭地址（**仅档案详情用**）；
+ *   内部备注 `remark`、电话 `phone`、学号等**不进入快照**。
+ *
+ * v3.9.3：导出 HTML 的课程表整页删除，`periods` / `week` / `updatedAt.schedule` 随之
+ * 从快照里去掉——课程表不再有任何入口，留一份课表数据在 HTML 里只会是死数据。
  *
  * 这里刻意不 import Portal 项目源码（两个工程独立），而是在本文件复刻其数据形状；
  * 界面资源由 portalAssets.ts 固化。改 Portal 契约时要同步这里。
  */
-import { COURSE_PERIODS, type CoursePeriodId, type Lesson } from '@/types/timetable'
 import { DEFAULT_CLASSROOM_CONFIG } from '@/types/classroom'
 import type { Student } from '@/types'
 import type { Seat } from '@/types/seat'
@@ -25,6 +28,15 @@ export interface PortalStudent {
   /** 班级职务（TeacherDesk Student.cadreRole）；参考门户学生卡片的职务徽章与档案「班级职务」都读它。 */
   duty?: string
   /**
+   * 身份证后四位（v3.9.3）。
+   *
+   * **只用于名单快选里的重名消歧**：同名学生在姓名旁显示它，不重名一律不显示；
+   * 完整身份证号从不进快照（这里只取 4 位，与 `Student.idCardSuffix` 的既有约束一致）。
+   */
+  idCardSuffix?: string
+  /** 家庭地址（v3.9.3，学生档案详情展示；不进名单快选卡片与名单导出）。 */
+  familyAddress?: string
+  /**
    * 学生公开介绍。
    *
    * **v3.9.1 起刻意留空、不做任何映射**：TeacherDesk 里没有「学生公开介绍」这个字段，
@@ -34,24 +46,6 @@ export interface PortalStudent {
    */
   bio?: string
   color?: string
-}
-export interface PortalPeriod {
-  id: number
-  name: string
-  start: string
-  end: string
-}
-export interface PortalCourseItem {
-  periodId: number
-  subject: string
-  teacher?: string
-  changeLabel?: '代课' | '调课'
-}
-export interface PortalDayCourses {
-  weekday: number
-  label: string
-  short: string
-  items: PortalCourseItem[]
 }
 export interface PortalPhoto {
   /** 照片自身的稳定 id（不是学生 id）：一名学生可能同时有证件照与生活照。 */
@@ -73,10 +67,8 @@ export interface PortalSnapshotData {
     lastUpdated: string
     studentCount: number
   }
-  updatedAt: { schedule: string; students: string; seats: string; photos: string }
+  updatedAt: { students: string; seats: string; photos: string }
   students: PortalStudent[]
-  periods: PortalPeriod[]
-  week: PortalDayCourses[]
   classroom: {
     name: string
     rows: number
@@ -100,29 +92,11 @@ export interface InlinePhotoInput {
 
 export interface BuildSnapshotInput {
   students: readonly Student[]
-  lessons: readonly Lesson[]
   seats: readonly Seat[]
   photos: readonly InlinePhotoInput[]
-  /** 目标班级（Lesson.className 完全一致）；课表只保留这个班。 */
-  className: string
   /** 快照生成时刻，用于「数据更新至」。 */
   generatedAt: Date
 }
-
-const WEEKDAYS: ReadonlyArray<{ weekday: number; label: string; short: string }> = [
-  { weekday: 1, label: '星期一', short: '周一' },
-  { weekday: 2, label: '星期二', short: '周二' },
-  { weekday: 3, label: '星期三', short: '周三' },
-  { weekday: 4, label: '星期四', short: '周四' },
-  { weekday: 5, label: '星期五', short: '周五' },
-  { weekday: 6, label: '星期六', short: '周六' },
-  { weekday: 7, label: '星期日', short: '周日' },
-]
-
-/** CoursePeriodId → 门户时段序号（1..10），以 COURSE_PERIODS.order 为唯一来源。 */
-const PERIOD_NUMBER: Record<CoursePeriodId, number> = Object.fromEntries(
-  COURSE_PERIODS.map((period) => [period.id, period.order]),
-) as Record<CoursePeriodId, number>
 
 function colorFor(value: string): string {
   let hash = 0
@@ -137,80 +111,35 @@ export function formatLocalDateTime(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function changeLabelOf(type: Lesson['type']): PortalCourseItem['changeLabel'] {
-  if (type === 'substitute') return '代课'
-  if (type === 'adjusted') return '调课'
-  return undefined
-}
-
-/**
- * 推断课表过滤用的目标班级：优先显式传入，否则取课表里出现次数最多的 className。
- * 班主任本地课表通常本人班级占多数，这样无论数据是「高一9班」还是「9班」都能正确选出。
- */
-export function inferClassName(lessons: readonly Lesson[], explicit = ''): string {
-  const value = explicit.trim()
-  if (value) return value
-  const counts = new Map<string, number>()
-  for (const lesson of lessons) {
-    const name = (lesson.className ?? '').trim()
-    if (!name) continue
-    counts.set(name, (counts.get(name) ?? 0) + 1)
-  }
-  let best = ''
-  let bestCount = 0
-  for (const [name, count] of counts) {
-    if (count > bestCount) {
-      best = name
-      bestCount = count
-    }
-  }
-  return best
+/** 身份证后四位：去空白 + 截到 4 位；空值返回 undefined（不写空键） */
+function idCardSuffixOf(student: Student): string | undefined {
+  const suffix = student.idCardSuffix?.trim()
+  return suffix ? suffix.slice(0, 4) : undefined
 }
 
 export function buildPortalSnapshot(input: BuildSnapshotInput): PortalSnapshotData {
   const activeStudents = input.students.filter((student) => !student.deletedAt)
   const activeIds = new Set(activeStudents.map((student) => student.id))
-  const className = input.className.trim()
 
-  const students: PortalStudent[] = activeStudents.map((student) => ({
-    id: student.id,
-    name: student.name,
-    ...(student.gender === 'male'
-      ? { gender: '男' as const }
-      : student.gender === 'female'
-        ? { gender: '女' as const }
-        : {}),
-    ...(student.dormitory ? { dorm: student.dormitory } : {}),
-    ...(student.cadreRole?.trim() ? { duty: student.cadreRole.trim() } : {}),
-    // 刻意不映射 student.remark：那是班主任内部备注，不是对外介绍（见 PortalStudent.bio 说明）。
-    color: colorFor(student.id),
-  }))
-
-  const periods: PortalPeriod[] = COURSE_PERIODS.map((period) => ({
-    id: period.order,
-    name: period.label,
-    start: period.startTime,
-    end: period.endTime,
-  }))
-
-  const week: PortalDayCourses[] = WEEKDAYS.map((day) => {
-    const items: PortalCourseItem[] = []
-    for (const lesson of input.lessons) {
-      const lessonClass = (lesson.className ?? '').trim()
-      if (className && lessonClass !== className) continue
-      if (Number(lesson.weekday) !== day.weekday) continue
-      const periodId = PERIOD_NUMBER[lesson.periodId]
-      if (!periodId || !lesson.subject) continue
-      const changeLabel = changeLabelOf(lesson.type)
-      items.push({
-        periodId,
-        subject: lesson.subject,
-        ...(lesson.teacher ? { teacher: lesson.teacher } : {}),
-        ...(changeLabel ? { changeLabel } : {}),
-      })
+  const students: PortalStudent[] = activeStudents.map((student) => {
+    const suffix = idCardSuffixOf(student)
+    const familyAddress = student.familyAddress?.trim()
+    return {
+      id: student.id,
+      name: student.name,
+      ...(student.gender === 'male'
+        ? { gender: '男' as const }
+        : student.gender === 'female'
+          ? { gender: '女' as const }
+          : {}),
+      ...(student.dormitory ? { dorm: student.dormitory } : {}),
+      ...(student.cadreRole?.trim() ? { duty: student.cadreRole.trim() } : {}),
+      ...(suffix ? { idCardSuffix: suffix } : {}),
+      ...(familyAddress ? { familyAddress } : {}),
+      // 刻意不映射 student.remark / student.phone / student.studentNo：
+      // 内部备注不是对外介绍；电话与学号在导出 HTML 的任何页面都不展示。
+      color: colorFor(student.id),
     }
-    items.sort((a, b) => a.periodId - b.periodId)
-    return { weekday: day.weekday, label: day.label, short: day.short, items }
   })
 
   const seats = input.seats.map((seat) => ({
@@ -250,10 +179,8 @@ export function buildPortalSnapshot(input: BuildSnapshotInput): PortalSnapshotDa
       lastUpdated: stamp,
       studentCount: activeStudents.length,
     },
-    updatedAt: { schedule: stamp, students: stamp, seats: stamp, photos: stamp },
+    updatedAt: { students: stamp, seats: stamp, photos: stamp },
     students,
-    periods,
-    week,
     classroom: {
       name: displayName,
       rows: DEFAULT_CLASSROOM_CONFIG.rows,

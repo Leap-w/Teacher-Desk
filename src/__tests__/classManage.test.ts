@@ -47,13 +47,14 @@ describe('班级管理路由（V1.3.0 IA）', () => {
     expect(children.map((child) => child.path)).toEqual(['schedule', 'works', 'substitutes'])
   })
 
-  it('「班级管理」下挂七个子模块（v3.8.1 起末尾追加照片墙）', () => {
+  it('「班级管理」下挂八个子模块（v3.9.3 起末尾追加名单快选）', () => {
     expect(classRoute).toBeDefined()
     const children = (classRoute?.children ?? []).filter(
       (child) => child.path !== '' && !child.redirect,
     )
     // 顺序即二级导航顺序：新模块**只能追加在最后**，插入中间会把既有位置整体挪动。
-    // v3.8.0 追加「违纪管理」、v3.8.1 追加「照片墙」，前六个位置始终不变。
+    // v3.8.0 追加「违纪管理」、v3.8.1 追加「照片墙」、v3.9.3 追加「名单快选」，
+    // 前七个位置始终不变。
     expect(children.map((child) => child.path)).toEqual([
       'seats',
       'leave',
@@ -62,21 +63,26 @@ describe('班级管理路由（V1.3.0 IA）', () => {
       'fund',
       'violations',
       'photos',
+      'roster',
     ])
   })
 
-  it('违纪管理与照片墙依次追加在最后且带名称（次级导航渲染靠它）', () => {
+  it('违纪管理 / 照片墙 / 名单快选依次追加在最后且带名称（次级导航渲染靠它）', () => {
     expect(classRoute).toBeDefined()
     const children = (classRoute?.children ?? []).filter(
       (child) => child.path !== '' && !child.redirect,
     )
-    const violations = children[children.length - 2]
+    const violations = children[children.length - 3]
     expect(violations).toMatchObject({ path: 'violations', name: 'violations' })
     expect(violations?.meta?.title).toBe('违纪管理')
 
-    const photos = children[children.length - 1]
+    const photos = children[children.length - 2]
     expect(photos).toMatchObject({ path: 'photos', name: 'photos' })
     expect(photos?.meta?.title).toBe('照片墙')
+
+    const roster = children[children.length - 1]
+    expect(roster).toMatchObject({ path: 'roster', name: 'roster' })
+    expect(roster?.meta?.title).toBe('名单快选')
   })
 
   it('「假期管理」排在原「周末管理」的位置上，二级导航顺序不变', () => {

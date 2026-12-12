@@ -41,18 +41,21 @@ const sources = Object.fromEntries(
 describe('路由与导航入口', () => {
   const classRoute = routes.find((route) => route.path === '/class')
 
-  it('违纪管理与照片墙依次追加在班级管理最后（不挪动既有二级导航位置）', () => {
+  it('违纪管理 / 照片墙 / 名单快选依次追加在班级管理最后（不挪动既有二级导航位置）', () => {
     const children = (classRoute?.children ?? []).filter(
       (child) => child.path !== '' && !child.redirect,
     )
     const paths = children.map((child) => child.path)
-    // v3.8.0 追加违纪管理、v3.8.1 追加照片墙：前六个位置不动
+    // v3.8.0 追加违纪管理、v3.8.1 追加照片墙、v3.9.3 追加名单快选：前六个位置不动
     expect(paths.slice(0, 6)).toEqual(['seats', 'leave', 'duty', 'holiday', 'fund', 'violations'])
-    expect(paths[paths.length - 1]).toBe('photos')
-    const photos = children[paths.length - 1]
+    expect(paths[paths.length - 1]).toBe('roster')
+    const roster = children[paths.length - 1]
+    expect(roster).toMatchObject({ name: 'roster' })
+    expect(roster?.meta?.title).toBe('名单快选')
+    const photos = children[paths.length - 2]
     expect(photos).toMatchObject({ name: 'photos' })
     expect(photos?.meta?.title).toBe('照片墙')
-    const violations = children[paths.length - 2]
+    const violations = children[paths.length - 3]
     expect(violations).toMatchObject({ name: 'violations' })
     expect(violations?.meta?.title).toBe('违纪管理')
   })
