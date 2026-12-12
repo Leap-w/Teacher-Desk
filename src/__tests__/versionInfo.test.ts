@@ -3,7 +3,7 @@
  *
  * 这不是「真的检查更新」：不调 GitHub API、不请求远程版本、不接 Releases。
  * 测试要钉住三件事：
- *  ① 版本号来自 package.json，弹窗显示当前版本（v3.9.3 为 `V3.9.3`）；
+ *  ① 版本号来自 package.json，弹窗显示当前版本（v3.9.4 为 `V3.9.4`）；
  *  ② 更新日志集中在 `config/releaseNotes.ts`，当前版本有 2～4 条、与版本号对齐；
  *  ③ 品牌卡片用「检查更新」替换了 GitHub 链接，弹窗复用 AppModal 且没有网络请求。
  */
@@ -22,9 +22,9 @@ import {
 const read = (path: string) => readFileSync(path, 'utf8')
 
 describe('版本信息：当前版本与本地更新日志', () => {
-  it('当前版本来自 package.json，弹窗显示口径为 V3.9.3', () => {
-    expect(appConfig.version).toBe('3.9.3')
-    expect(currentVersionLabel).toBe('V3.9.3')
+  it('当前版本来自 package.json，弹窗显示口径为 V3.9.4', () => {
+    expect(appConfig.version).toBe('3.9.4')
+    expect(currentVersionLabel).toBe('V3.9.4')
   })
 
   it('当前版本在更新日志里有记录，且条目数在 2～4 条之间', () => {
@@ -35,13 +35,13 @@ describe('版本信息：当前版本与本地更新日志', () => {
     expect(currentReleaseHighlights()).toEqual(note!.highlights)
   })
 
-  it('v3.9.3 的更新内容与实际交付一致（不夸大能力）', () => {
+  it('v3.9.4 的更新内容与实际交付一致（不夸大能力）', () => {
     expect(currentReleaseDate()).toBe('2026-12-12')
     const highlights = currentReleaseHighlights()
     expect(highlights).toEqual([
-      '班级管理里新增「名单快选」：按姓名、寝室或性别挑人，已选名单能一个个移除，一键复制、导出 TXT 或 Excel（名单 / 分男女两张表）。挑完就结束，不会记进档案，刷新后自动清空。',
-      '导出的班级网页把课程表换成了名单快选：手机上也能挑人导出，学生档案里新增家庭地址，并跟随系统深色模式。',
-      '同名学生在名单里显示身份证后四位；没填尾号的会标「同名」，靠寝室区分，不会拿别的信息顶替。',
+      '手机上点「复制文字」没反应的问题处理掉了：导出的班级网页先试系统剪贴板，1.5 秒没有回音就自动弹出可长按复制的大文本框，不会只让按钮闪一下就没了下文。',
+      '主站「名单快选」的复制也加了同样的超时保护，两条路都走不通时直接指向「导出 TXT」，不让人对着一动不动的按钮猜。',
+      '兜底复制只报「复制命令已执行，请粘贴确认」——剪贴板里到底有没有内容浏览器不告诉我们，就不说「已复制」。',
     ])
     // 本次没有交付 Sync v2/v3：更新说明不许把实验能力写成已发布
     const all = highlights.join('')
@@ -61,6 +61,13 @@ describe('版本信息：当前版本与本地更新日志', () => {
     ]) {
       expect(all, `更新说明不该出现 ${forbidden}`).not.toContain(forbidden)
     }
+  })
+
+  it('v3.9.3 的更新说明仍留在历史记录里（发布记录不覆盖）', () => {
+    const previous = RELEASE_NOTES.find((item) => item.version === '3.9.3')
+    expect(previous).toBeDefined()
+    expect(previous!.date).toBe('2026-12-12')
+    expect(previous!.highlights).toHaveLength(3)
   })
 
   it('v3.9.1 的更新说明仍留在历史记录里', () => {

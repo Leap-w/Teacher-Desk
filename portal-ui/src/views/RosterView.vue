@@ -17,6 +17,14 @@ import { portalData } from '../data'
 import Icon from '../components/Icon.vue'
 import { buildXlsxBytes } from '../utils/xlsx'
 import {
+  COPY_TIMEOUT_MS,
+  copyText as writeClipboard,
+  legacyCopy,
+  type CopyPorts,
+  type CopyResult,
+  type LegacyCopyDom,
+} from '../utils/clipboard'
+import {
   assignIds,
   buildNameCounts,
   buildChipLabels,
@@ -148,37 +156,40 @@ function runToastAction(): void {
 
 /* ---------------- 复制 / 下载 ---------------- */
 
-function fallbackCopy(text: string): boolean {
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.top = '0'
-  area.style.left = '0'
-  area.style.opacity = '0'
-  document.body.appendChild(area)
-  area.select()
-  area.setSelectionRange(0, text.length)
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  }
-  document.body.removeChild(area)
-  return ok
+/** 把 `document` 收窄成 `legacyCopy` 需要的那几样；真实库由适配层兜住，调用点不写断言 */
+const browserDom: LegacyCopyDom<HTMLTextAreaElement> = {
+  createElement: () => document.createElement('textarea'),
+  body: {
+    appendChild: (node) => document.body.appendChild(node),
+    removeChild: (node) => document.body.removeChild(node),
+  },
+  execCommand: (command) => document.execCommand(command),
 }
 
-async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      return fallbackCopy(text)
+/**
+ * 现拼注入点。
+ *
+ * 判断顺序值得留意：`navigator.clipboard` 与 `isSecureContext` 都是**同步**读的，
+ * 所以「没有 API 就走 execCommand」那条路仍在这次点击的调用栈里——手机上手势没失效。
+ */
+function copyPorts(): CopyPorts {
+  const api = navigator.clipboard
+  const usable = !!api && typeof api.writeText === 'function' && window.isSecureContext
+  if (usable) {
+    return {
+      hasClipboard: true,
+      writeClipboard: (text) => api.writeText(text),
+      execCopy: (text) => legacyCopy(text, browserDom),
+      timeoutMs: COPY_TIMEOUT_MS,
     }
   }
-  return fallbackCopy(text)
+  return {
+    hasClipboard: false,
+    // 走不到（hasClipboard=false 时不会调），给个即刻完成的空实现保持类型完整
+    writeClipboard: () => Promise.resolve(),
+    execCopy: (text) => legacyCopy(text, browserDom),
+    timeoutMs: COPY_TIMEOUT_MS,
+  }
 }
 
 function downloadBlob(filename: string, blob: Blob): void {
@@ -200,18 +211,68 @@ const selectionNames = (): string[] => selectedRows.value.map((row) => row.name)
 
 const manualCopyText = ref('')
 const manualCopyOpen = ref(false)
+const manualCopyArea = ref<HTMLTextAreaElement | null>(null)
+
+/**
+ * 每次点「复制文字」+1。**只有最后一次点击能改界面**：前一次的结果迟到回来时
+ * 序号已经过期，直接丢弃——否则连点两下会看到「失败窗刚开又被成功提示盖掉」。
+ */
+let copySeq = 0
+
+/** 打开手动复制窗并尽量自动选中。选不中也无妨：文字还在，长按就能手动选 */
+async function openManualCopy(text: string, message: string): Promise<void> {
+  manualCopyText.value = text
+  manualCopyOpen.value = true
+  showToast(message)
+  await nextTick()
+  try {
+    manualCopyArea.value?.focus()
+    manualCopyArea.value?.select()
+  } catch {
+    // 老 WebView 上 focus / select 可能抛错；不抛给调用方，也不改「已打开」这个事实
+  }
+}
+
+/** 关窗顺手清掉临时文案：下次打开不会闪一眼上一批人 */
+function closeManualCopy(): void {
+  manualCopyOpen.value = false
+  manualCopyText.value = ''
+}
 
 async function onCopy(): Promise<void> {
   if (!selected.value.size) return showToast('先点几个学生再复制')
+  const seq = ++copySeq
+  const count = selected.value.size
   const text = buildTxt(selectionNames())
-  const ok = await copyText(text)
-  if (ok) {
-    showToast(`已复制 ${selected.value.size} 人`)
+
+  let result: CopyResult
+  try {
+    result = await writeClipboard(text, copyPorts())
+  } catch {
+    // 决策模块本身不该抛；真抛了也按失败走，绝不让界面停在「点了没反应」
+    result = { status: 'failed', reason: 'threw' }
+  }
+  if (seq !== copySeq) return
+
+  if (result.status === 'copied') {
+    showToast(`已复制 ${count} 人`)
     return
   }
-  manualCopyText.value = text
-  manualCopyOpen.value = true
-  showToast('自动复制失败，请长按文字手动复制')
+  if (result.status === 'unverified') {
+    // execCommand 只说「命令执行了」，剪贴板有没有内容校验不了 —— 请教师粘贴确认，
+    // 并留一个「手动复制」的出口，粘出来是空的还能立刻自救
+    showToast('复制命令已执行，请粘贴确认', {
+      label: '手动复制',
+      onClick: () => {
+        void openManualCopy(text, '长按文字全选后复制')
+      },
+    })
+    return
+  }
+  await openManualCopy(
+    text,
+    result.reason === 'timeout' ? '复制没有响应，请长按文字复制' : '自动复制失败，请长按文字复制',
+  )
 }
 
 function onExportTxt(): void {
@@ -564,19 +625,24 @@ function onRosterInput(): void {
       </div>
     </div>
 
-    <!-- 复制失败时的兜底 -->
-    <div v-if="manualCopyOpen" class="overlay" @click.self="manualCopyOpen = false">
+    <!-- 复制失败 / 结果未知时的兜底：文字已自动选中，选不中也能长按手动选 -->
+    <div v-if="manualCopyOpen" class="overlay" @click.self="closeManualCopy">
       <div class="sheet" role="dialog" aria-modal="true" aria-label="手动复制">
         <div class="sheet-head">
           <h2>手动复制</h2>
-          <button type="button" class="icon-btn" aria-label="关闭" @click="manualCopyOpen = false">
+          <button type="button" class="icon-btn" aria-label="关闭" @click="closeManualCopy">
             <Icon name="close" :size="18" />
           </button>
         </div>
-        <p class="hint">长按下面文字全选后复制。</p>
-        <textarea v-model="manualCopyText" class="roster-text is-readonly" readonly></textarea>
+        <p class="hint">长按下面的文字 → 全选 → 点系统菜单里的「拷贝 / 复制」。</p>
+        <textarea
+          ref="manualCopyArea"
+          v-model="manualCopyText"
+          class="roster-text is-readonly"
+          readonly
+        ></textarea>
         <div class="sheet-actions">
-          <button type="button" class="btn primary" @click="manualCopyOpen = false">关闭</button>
+          <button type="button" class="btn primary" @click="closeManualCopy">关闭</button>
         </div>
       </div>
     </div>

@@ -6,6 +6,53 @@
 
 ---
 
+## v3.9.4 —— 手机端复制无响应修复：剪贴板超时 + 手动复制兜底（2026-12-12）
+
+> 基线：`v3.9.3`（`c037bdf`，已发布）。本次只处理一件事：**点「复制文字」没有任何反馈**。
+> 未改动名单数据、选择规则、TXT/XLSX 格式、家庭地址、学生档案保存、云同步与登录。
+
+### 根因
+
+`navigator.clipboard.writeText()` 的 Promise 在手机上可能**永不落定**（iOS Safari 的 `file://`、
+部分 WebView / 文件预览器）。旧实现 `await` 一直挂着：既不 resolve 也不 reject，
+`onCopy()` 停在那一行，成功提示与失败后的手动复制窗**都不会出现**。
+桌面 Chrome 上写入要么成功要么立刻 reject，所以电脑上看起来一切正常。
+
+### 修复
+
+- 新增 `src/utils/clipboard.ts` 与 `portal-ui/src/utils/clipboard.ts`（两份逐行相同、各自打包；
+  导出页是独立 bundle，不引主站源码）。决策逻辑可注入，能在 Node 里跑全部分支。
+- `copyText()` 给写入加 **1500ms 上限**：超时即判失败，交回页面弹「手动复制」。
+  超时不取消底层操作，原始 Promise 迟到的 resolve / reject 一律吞掉，不改写已给出的结论。
+- **拒绝 / 超时 / 抛错后不再补 `execCommand`**：手机上手势早已失效，异步之后调它只是自欺。
+  只有「一开始就没有 Clipboard API」时，才在同一次点击的调用栈里跑 `execCommand`。
+- `legacyCopy()` 把建元素 / 插入 / 选区 / 清理全放进 try…finally：任一环抛错都只算失败，不留半截节点。
+- 结果分三档：`copied`（API resolve，提示「已复制 N 人」）/ `unverified`（`execCommand` 返回 true，
+  只提示「复制命令已执行，请粘贴确认」）/ `failed`（弹手动复制窗）。不因「按钮被点了」就报成功。
+- 导出页手动复制窗：打开后 `nextTick()` 取 textarea 做 `focus()` + `select()`，保持 `readonly`
+  （手机上聚焦不弹键盘），文案写明「长按 → 全选 → 系统菜单里的拷贝 / 复制」，关窗清空临时文案。
+- 两端都用点击序号（`++copySeq`）保证**只有最后一次点击能改界面**：连点两下不会出现
+  「失败窗刚开又被上一次的成功提示盖掉」。
+- 主站复制失败文案改为「浏览器没有完成复制，请改用「导出 TXT」」（原来只提「拒绝了剪贴板访问」，
+  超时并不等于拒绝）。
+
+### 验证
+
+- `src/__tests__/clipboard.test.ts`（41 条）：两套实现跑同一矩阵——resolve / reject / **永不落定** /
+  API 缺失 / `execCommand` true·false·抛错 / 写入同步抛错 / 超时后迟到 resolve 与迟到 reject /
+  DOM 各环节异常与清理，外加源码级接线断言（不直接 `await navigator.clipboard`、有 try/catch、
+  有序号守卫、手动窗用 ref+nextTick+focus+select 且不用 `contentEditable`）。
+- 无头 Chrome（390×844，`file://`）逐支桩测：每种失败路径都出现明确反馈，`pending` 用例在 1.5s 后
+  弹出已自动选中的手动复制窗；连续点击不产生重复提示。
+- 导出 HTML 仍是单文件、断网可开、无外部请求。
+
+### 未验证（真机）
+
+iOS Safari（含「文件」App 预览）、Android Chrome、微信内置浏览器的真实剪贴板写入与手动选择体验；
+Excel/WPS 打开 XLSX。这些不能用无头浏览器替代。
+
+---
+
 ## v3.9.3 —— 名单快选（主站 + 导出网页）· 导出网页课程表移出 · 家庭地址进档案（2026-12-12）
 
 > 基线：`v3.9.2`（`abebeee`，已在 main / origin / tag）。本次只做四件事：主站新增「名单快选」、

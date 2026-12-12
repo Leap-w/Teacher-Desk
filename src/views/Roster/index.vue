@@ -24,6 +24,14 @@ import { Check, Copy, Download, Home, Search, Users } from 'lucide-vue-next'
 import { AppButton, AppCard, AppInput, AppSegmented, EmptyState } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useStudentStore } from '@/stores/student'
+import {
+  COPY_TIMEOUT_MS,
+  copyText as writeClipboard,
+  legacyCopy,
+  type CopyPorts,
+  type CopyResult,
+  type LegacyCopyDom,
+} from '@/utils/clipboard'
 import { downloadXlsxBuffer, buildXlsxBook } from '@/utils/xlsxBook'
 import {
   EMPTY_ROSTER_FILTER,
@@ -147,49 +155,72 @@ function selectionNames(): string[] {
   return selectedStudents.value.map((student) => student.name)
 }
 
-async function copySelected(): Promise<void> {
-  if (!selectedCount.value) return
-  const text = buildRosterTxt(selectionNames())
-  if (await copyText(text)) {
-    toast.success(`已复制 ${selectedCount.value} 人`)
-    return
-  }
-  // 两条路都失败（极少数浏览器策略）：不谎报成功，指一条一定能成的路
-  toast.danger('浏览器拒绝了剪贴板访问，请改用「导出 TXT」')
+/** 把 `document` 收窄成 `legacyCopy` 需要的那几样，调用点就不写类型断言 */
+const browserDom: LegacyCopyDom<HTMLTextAreaElement> = {
+  createElement: () => document.createElement('textarea'),
+  body: {
+    appendChild: (node) => document.body.appendChild(node),
+    removeChild: (node) => document.body.removeChild(node),
+  },
+  execCommand: (command) => document.execCommand(command),
 }
 
 /**
- * 复制到剪贴板。**先走 `navigator.clipboard`，失败再退到隐藏文本框 + `execCommand`**：
- * 后者是唯一在 `http://192.168.x.x` 这种非安全上下文里还能用的路径，
- * 而教师用手机连着教室 WiFi 打开本机地址时，正是这种情况。
+ * 现拼注入点。`navigator.clipboard` 与 `isSecureContext` 都是同步读的，
+ * 所以「没有 API 就退 execCommand」仍发生在这次点击的调用栈里；而 API 存在却拒绝 /
+ * 超时时**不再补** execCommand——手机上手势早失效了，那条路只会假装试过。
  */
-async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // 落到下面的兜底
+function copyPorts(): CopyPorts {
+  const api = navigator.clipboard
+  if (api && typeof api.writeText === 'function' && window.isSecureContext) {
+    return {
+      hasClipboard: true,
+      writeClipboard: (text) => api.writeText(text),
+      execCopy: (text) => legacyCopy(text, browserDom),
+      timeoutMs: COPY_TIMEOUT_MS,
     }
   }
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.top = '0'
-  area.style.left = '0'
-  area.style.opacity = '0'
-  document.body.appendChild(area)
-  area.select()
-  area.setSelectionRange(0, text.length)
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
+  return {
+    hasClipboard: false,
+    // 走不到（hasClipboard=false 时不会调），给个即刻完成的空实现保持类型完整
+    writeClipboard: () => Promise.resolve(),
+    execCopy: (text) => legacyCopy(text, browserDom),
+    timeoutMs: COPY_TIMEOUT_MS,
   }
-  document.body.removeChild(area)
-  return ok
+}
+
+/**
+ * 每次点「复制」+1，只有最后一次点击能改提示。
+ * 早先那次迟到的结果回来时序号已过期，直接丢掉，不会盖掉新状态。
+ */
+let copySeq = 0
+
+async function copySelected(): Promise<void> {
+  if (!selectedCount.value) return
+  const seq = ++copySeq
+  const count = selectedCount.value
+  const text = buildRosterTxt(selectionNames())
+
+  let result: CopyResult
+  try {
+    result = await writeClipboard(text, copyPorts())
+  } catch {
+    // 决策模块本身不该抛；真抛了也按失败处理，不能静默结束
+    result = { status: 'failed', reason: 'threw' }
+  }
+  if (seq !== copySeq) return
+
+  if (result.status === 'copied') {
+    toast.success(`已复制 ${count} 人`)
+    return
+  }
+  if (result.status === 'unverified') {
+    // execCommand 返回 true 只代表命令执行了，剪贴板内容校验不了 —— 不报「已复制」
+    toast.info('复制命令已执行，请粘贴确认；粘贴为空请改用「导出 TXT」')
+    return
+  }
+  // 拒绝 / 超时 / 抛错：不谎报成功，指一条一定能成的路
+  toast.danger('浏览器没有完成复制，请改用「导出 TXT」')
 }
 
 /** 下载结束后回收 objectURL 的定时器；离开页面时清掉，不留悬挂回调 */
